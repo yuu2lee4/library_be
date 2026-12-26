@@ -1,7 +1,7 @@
 {
-  "name": "koa2",
+  "name": "library-be",
   "version": "1.0.0",
-  "description": "",
+  "description": "Library management backend service",
   "main": "app.js",
   "type": "module",
   "scripts": {
@@ -11,26 +11,26 @@
     "test": "node --test",
     "test:watch": "node --test --watch",
     "test:coverage": "node --test --experimental-test-coverage",
-    "lint": "eslint .",
-    "lint:fix": "eslint . --fix"
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix"
   },
   "dependencies": {
     "@koa/bodyparser": "^6.1.0",
-    "@koa/router": "^15.7.0",
+    "@koa/router": "^16.0.0",
     "@naviocean/koa-generic-session-mongo": "^0.4.5",
     "config": "^5.0.1",
     "date-fns": "^4.4.0",
-    "koa": "^3.2.1",
+    "exceljs": "^4.4.0",
+    "koa": "^3.3.1",
     "koa-session-minimal": "^4.0.3",
     "koa-static": "^5.0.0",
     "koa2-swagger-ui": "^5.12.0",
-    "ldapjs": "^2.3.3",
-    "mongoose": "^7.8.12",
-    "node-xlsx": "^0.24.0",
-    "nodemailer": "^8.0.11",
-    "openai": "^7.15.0",
+    "ldapts": "^9.3.11",
+    "mongoose": "^9.13.6",
+    "nodemailer": "^11.2.0",
+    "openai": "^7.82.1",
     "swagger-jsdoc": "^6.3.0",
-    "zod": "^4.5.4"
+    "zod": "^4.6.7"
   },
   "author": "yuri",
   "license": "ISC",
@@ -38,6 +38,6 @@
     "node": ">= 20.11.0"
   },
   "devDependencies": {
-    "eslint": "^10.10.0"
+    "oxlint": "^1.99.0"
   }
 }

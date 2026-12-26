@@ -1,14 +1,14 @@
-import * as Tag from "../controllers/tag.js";
-import Router from "@koa/router";
-import * as auth from "../middwares/auth.js";
-import { validate } from "../middwares/validate.js";
+import * as Tag from '../controllers/tag.js';
+import Router from '@koa/router';
+import * as auth from '../middlewares/auth.js';
+import { validate } from '../middlewares/validate.js';
 import {
-	tagIdParams,
-	tagIdsQuery,
-	tagListQuery,
-	tagSaveBody,
-	tagSearchQuery
-} from "../validate/tag.schema.js";
+    tagIdParams,
+    tagIdsQuery,
+    tagListQuery,
+    tagSaveBody,
+    tagSearchQuery
+} from '../validate/tag.schema.js';
 
 const router = new Router({ prefix: '/tag' });
 
@@ -75,5 +75,5 @@ router.post('/', auth.isLogin, auth.isAdmin, validate({ body: tagSaveBody }), Ta
  *     responses:
  *       200: { description: 删除结果 }
  */
-router.delete('/', auth.isLogin, auth.isAdmin, validate({ query: tagIdsQuery }), Tag.delete);
+router.delete('/', auth.isLogin, auth.isAdmin, validate({ query: tagIdsQuery }), Tag.deleteMany);
 export default router;

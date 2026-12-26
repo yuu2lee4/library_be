@@ -1,10 +1,12 @@
 import Router from '@koa/router';
-import * as auth from '../middwares/auth.js';
-import { validate } from '../middwares/validate.js';
+import * as auth from '../middlewares/auth.js';
+import { validate } from '../middlewares/validate.js';
+import { createRateLimiter } from '../middlewares/rateLimit.js';
 import * as Ai from '../controllers/ai.js';
 import { chatBody, conversationIdParams } from '../validate/ai.schema.js';
 
 const router = new Router({ prefix: '/ai' });
+const aiChatRateLimiter = createRateLimiter({ limit: 20, windowMs: 60_000 });
 
 /**
  * @openapi
@@ -112,6 +114,6 @@ router.delete('/conversations/:id', auth.isLogin, validate({ params: conversatio
  *       401:
  *         description: 未登录
  */
-router.post('/chat', auth.isLogin, validate({ body: chatBody }), Ai.chat);
+router.post('/chat', auth.isLogin, aiChatRateLimiter, validate({ body: chatBody }), Ai.chat);
 
 export default router;

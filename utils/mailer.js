@@ -1,4 +1,17 @@
-import * as nodemailer from "nodemailer";
-import config from "config";
+import nodemailer from 'nodemailer';
+import config from 'config';
 
-export default nodemailer.createTransport(config.get('mail'));
+let transporter;
+
+const getTransporter = () => {
+    if (!transporter) {
+        transporter = nodemailer.createTransport(config.get('mail'));
+    }
+    return transporter;
+};
+
+export default {
+    sendMail(mailOptions) {
+        return getTransporter().sendMail(mailOptions);
+    }
+};

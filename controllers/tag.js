@@ -1,55 +1,68 @@
-import Tag from "../models/tag.js";
+import Tag from '../models/tag.js';
 
-export const save = async (ctx) => {
-    const id = ctx.request.body._id;
+export const save = async ctx => {
+    const payload = ctx.state.input?.body ?? ctx.request.body;
+    const { _id: id, ...fields } = payload;
+
     if (id) {
         const tag = await Tag.findById(id);
-        Object.assign(tag, ctx.request.body);
+        if (!tag) {
+            ctx.body = { code: 101, msg: '未查询到分类!' };
+            return;
+        }
+        Object.assign(tag, fields);
         await tag.save();
         ctx.body = { code: 0, data: true };
+        return;
     }
-    else {
-        const name = ctx.request.body.name;
-        const tag = await Tag.findOne({ name: name }).exec();
-        if (tag) {
-            ctx.body = { code: 100, msg: '已存在相同的Tag！' };
-        }
-        else {
-            const newtag = await Tag.create(ctx.request.body);
-            if (newtag) {
-                ctx.body = { code: 0, data: true };
-            }
-        }
+
+    const existing = await Tag.findOne({ name: fields.name }).lean().exec();
+    if (existing) {
+        ctx.body = { code: 100, msg: '已存在相同的Tag！' };
+        return;
     }
-};
-export const get = async (ctx) => {
-    const id = ctx.params.id;
-    const tag = await Tag.findOne({ _id: id }).exec();
-    if (tag) {
-        ctx.body = { code: 0, data: tag };
+
+    const newTag = await Tag.create(fields);
+    if (newTag) {
+        ctx.body = { code: 0, data: true };
     }
 };
-export const list = async (ctx) => {
-    let tag;
-    if (ctx.query.ids) {
-        const ids = ctx.query.ids.split(',');
-        tag = await Tag.find({ _id: { $in: ids } }).exec();
-    } else {
-        tag = await Tag.find().exec();
+
+export const get = async ctx => {
+    const { id } = ctx.state.input?.params ?? ctx.params;
+    const tag = await Tag.findById(id).lean().exec();
+    if (!tag) {
+        ctx.body = { code: 101, msg: '未查询到分类!' };
+        return;
     }
-    if (tag) {
-        ctx.body = { code: 0, data: tag };
-    }
+    ctx.body = { code: 0, data: tag };
 };
-export const search = async (ctx) => {
-    const pageSize = ctx.query.pageSize * 1 || 10;
-    const page = ctx.query.page * 1 || 1;
+
+export const list = async ctx => {
+    const query = ctx.state.input?.query ?? ctx.query;
+    const filter = query.ids
+        ? { _id: { $in: query.ids.split(',').filter(Boolean) } }
+        : {};
+    const tags = await Tag.find(filter).lean().exec();
+    ctx.body = { code: 0, data: tags };
+};
+
+export const search = async ctx => {
+    const query = ctx.state.input?.query ?? ctx.query;
+    const pageSize = Number(query.pageSize) || 10;
+    const page = Number(query.page) || 1;
     const skipNum = (page - 1) * pageSize;
-    const searchTagPromise = Tag.find().limit(pageSize).skip(skipNum).sort({
-        'meta.updateAt': -1,
-    }).exec();
-    const countNumerPromise = Tag.count();
-    const [tags, total] = await Promise.all([searchTagPromise, countNumerPromise]);
+
+    const [tags, total] = await Promise.all([
+        Tag.find()
+            .limit(pageSize)
+            .skip(skipNum)
+            .sort({ 'meta.updateAt': -1 })
+            .lean()
+            .exec(),
+        Tag.countDocuments()
+    ]);
+
     if (tags.length) {
         ctx.body = {
             code: 0,
@@ -65,14 +78,16 @@ export const search = async (ctx) => {
         ctx.body = { code: 101, msg: '未查询到分类!' };
     }
 };
-export const deleteOne = async (ctx) => {
-    const id = ctx.params.id;
+
+export const deleteOne = async ctx => {
+    const { id } = ctx.state.input?.params ?? ctx.params;
     await Tag.deleteOne({ _id: id }).exec();
     ctx.body = { code: 0, data: true };
 };
-const delete$0 = async (ctx) => {
-    const ids = ctx.query.ids.split(',');
-    await Tag.deleteMany({ _id: { $in: ids } }).exec();
+
+export const deleteMany = async ctx => {
+    const { ids } = ctx.state.input?.query ?? ctx.query;
+    const idList = ids.split(',').filter(Boolean);
+    await Tag.deleteMany({ _id: { $in: idList } }).exec();
     ctx.body = { code: 0, data: true };
 };
-export { delete$0 as delete };

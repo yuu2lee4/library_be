@@ -38,6 +38,10 @@ export class Agent {
         const tools = this.registry.describe().map(toToolSchema);
 
         for (let step = 0; step < this.maxSteps; step += 1) {
+            if (this.signal?.aborted) {
+                throw new Error('请求已取消');
+            }
+
             this.onEvent('thinking', { step: step + 1 });
             const response = await this.llm.chat({
                 messages,
@@ -48,35 +52,37 @@ export class Agent {
             });
             messages.push(response);
 
-            const toolCall = response.tool_calls?.[0];
-            if (!toolCall) {
+            const toolCalls = response.tool_calls || [];
+            if (toolCalls.length === 0) {
                 const answer = response.content || '暂时无法生成回答。';
                 this.onEvent('answer', { content: answer });
                 return answer;
             }
 
-            const toolName = toolCall.function?.name;
-            const tool = this.registry.get(toolName);
-            if (!tool) {
-                throw new Error(`不允许调用工具: ${toolName}`);
-            }
+            for (const toolCall of toolCalls) {
+                const toolName = toolCall.function?.name;
+                const tool = this.registry.get(toolName);
+                if (!tool) {
+                    throw new Error(`不允许调用工具: ${toolName}`);
+                }
 
-            let args = {};
-            try {
-                args = JSON.parse(toolCall.function.arguments || '{}');
-            }
-            catch {
-                throw new Error(`工具参数不是有效 JSON: ${toolName}`);
-            }
+                let args = {};
+                try {
+                    args = JSON.parse(toolCall.function.arguments || '{}');
+                }
+                catch {
+                    throw new Error(`工具参数不是有效 JSON: ${toolName}`);
+                }
 
-            this.onEvent('tool_call', { tool: toolName, args });
-            const result = await tool.execute(args);
-            this.onEvent('tool_result', { tool: toolName, result });
-            messages.push({
-                role: 'tool',
-                tool_call_id: toolCall.id,
-                content: JSON.stringify(result)
-            });
+                this.onEvent('tool_call', { tool: toolName, args });
+                const result = await tool.execute(args);
+                this.onEvent('tool_result', { tool: toolName, result });
+                messages.push({
+                    role: 'tool',
+                    tool_call_id: toolCall.id,
+                    content: JSON.stringify(result)
+                });
+            }
         }
 
         throw new Error(`Agent 超过最大执行步数 ${this.maxSteps}`);

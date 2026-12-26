@@ -1,19 +1,20 @@
-import mongoose from "mongoose";
+import mongoose from 'mongoose';
 
 const { Schema } = mongoose;
 
-const borrowers = new Schema({
+const borrowerSchema = new Schema({
     name: String,
     identifier: String,
     date: {
         type: Date,
-        default: Date.now()
+        default: Date.now
     }
 }, { _id: false, autoIndex: false });
+
 const BookSchema = new Schema({
     isbn: {
         type: String,
-        require: true,
+        required: true,
         unique: true
     },
     detailURL: String,
@@ -24,33 +25,30 @@ const BookSchema = new Schema({
     summary: String,
     tag_1st: String,
     tag_2nd: String,
-    borrowers: [borrowers],
+    borrowers: [borrowerSchema],
     meta: {
         createAt: {
             type: Date,
-            default: Date.now()
+            default: Date.now
         },
         updateAt: {
             type: Date,
-            default: Date.now()
+            default: Date.now
         }
     }
 });
-BookSchema.pre('save', function (next) {
+
+BookSchema.index({ 'meta.updateAt': -1 });
+
+BookSchema.pre('save', function () {
+    const now = Date.now();
     if (this.isNew) {
-        this.meta.createAt = this.meta.updateAt = Date.now();
+        this.meta.createAt = now;
+        this.meta.updateAt = now;
     }
     else {
-        this.meta.updateAt = Date.now();
+        this.meta.updateAt = now;
     }
-    next();
 });
-BookSchema.statics = {
-    fetch: function (cb) {
-        return this
-            .find({})
-            .sort('meta.updateAt')
-            .exec(cb);
-    }
-};
+
 export default mongoose.model('Book', BookSchema);

@@ -18,8 +18,6 @@ export const createWebSearchTool = () => ({
             throw new Error('Web Search 尚未配置');
         }
 
-        const controller = new globalThis.AbortController();
-        const timeout = globalThis.setTimeout(() => controller.abort(), searchConfig.timeoutMs || 8000);
         const response = await fetch(searchConfig.url, {
             method: 'POST',
             headers: {
@@ -32,8 +30,8 @@ export const createWebSearchTool = () => ({
                 summary: searchConfig.summary,
                 count: searchConfig.maxResults
             }),
-            signal: controller.signal
-        }).finally(() => globalThis.clearTimeout(timeout));
+            signal: AbortSignal.timeout(searchConfig.timeoutMs || 8000)
+        });
         if (!response.ok) throw new Error(`Web Search HTTP ${response.status}`);
         const data = await response.json();
         const results = data?.data?.webPages?.value || data?.webPages?.value || [];

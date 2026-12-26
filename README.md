@@ -2,13 +2,11 @@
 该项目是一个书架借阅管理系统(鲲鹏)，它分为后台管理系统和书籍借阅系统。后台管理系统可管理书籍的分类、录入(可通过isbn自动获取书籍信息)、和借出记录。书籍借阅系统可进行用户注册(公司里可用ldap)、书籍展示、书籍借阅归还。
 
 项目运行指南：  
-1、安装node20.x，安装完后可在命令行输入node -v查看版本，以便确认安装成功  
-2、在命令行里，输入npm install -g nrm（nrm可以管理npm的源，安装完之后可以nrm use taobao切换淘宝的源)  
-3、在命令行里，输入npm i -g nodemon全局安装nodemon（nodemon可以用来监控你 node.js 源代码的任何变化和自动重启你的服务器）  
-4、安装mongodb，建立一个名为library的数据库并运行，可以使用robo 3t进行图形化管理  
-5、在命令行里，输入npm install -g pnpm  
-6、clone本项目，进入项目根目录输入pnpm install安装依赖  
-7、配置config/default.json里的邮箱（以126邮箱为示例）
+1、安装 Node.js >= 20.11.0，安装完后可在命令行输入 `node -v` 查看版本，以便确认安装成功  
+2、安装 pnpm（`corepack enable` 或 `npm install -g pnpm`）  
+3、安装 MongoDB，建立一个名为 `library` 的数据库并运行  
+4、clone 本项目，进入项目根目录输入 `pnpm install` 安装依赖  
+5、复制 `config/default.json.example` 为 `config/default.json`，按需配置数据库、session keys、邮箱、LDAP、AI 等信息
 ```json
 {
     "mail": {
@@ -42,8 +40,8 @@
 - `searchDn` 查询用户数据的路径，类似数据库中的一张表的地址，注意这里也必须是全路径;
 - `searchStandard` 查询条件，这里是 mail 表示查询用户信息是通过邮箱信息来查询的。注意，该字段信息与LDAP数据库存储数据的字段相对应，如果如果存储用户邮箱信息的字段是 email, 这里就需要修改成 email.
 
-10、配置完后输入npm start就可以启动后端了  
-11、启动前端[vue3版本](https://github.com/yuu2lee4/library_fe)或[react版本](https://github.com/yuu2lee4/library_react)
+6、配置完后输入 `pnpm dev`（开发热重载）或 `pnpm start` 启动后端；运行 `pnpm lint`（Oxlint）与 `pnpm test` 进行检查和测试  
+7、启动前端[vue3版本](https://github.com/yuu2lee4/library_fe)或[react版本](https://github.com/yuu2lee4/library_react)
 
 目录结构:
 ````

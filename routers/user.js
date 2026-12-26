@@ -1,19 +1,22 @@
-import * as User from "../controllers/user.js";
-import Router from "@koa/router";
-import * as auth from "../middwares/auth.js";
-import { validate } from "../middwares/validate.js";
-import { verifyPin } from "../middwares/verifyPin.js";
+import * as User from '../controllers/user.js';
+import Router from '@koa/router';
+import * as auth from '../middlewares/auth.js';
+import { validate } from '../middlewares/validate.js';
+import { verifyPin } from '../middlewares/verifyPin.js';
+import { createRateLimiter } from '../middlewares/rateLimit.js';
 import {
-	borrowSchema,
-	getPinSchema,
-	ldapLoginSchema,
-	loginSchema,
-	registerSchema,
-	resetPasswordSchema,
-	returnSchema
-} from "../validate/user.schema.js";
+    borrowSchema,
+    getPinSchema,
+    ldapLoginSchema,
+    loginSchema,
+    registerSchema,
+    resetPasswordSchema,
+    returnSchema
+} from '../validate/user.schema.js';
 
 const router = new Router({ prefix: '/user' });
+const authRateLimiter = createRateLimiter({ limit: 20, windowMs: 60_000 });
+const pinRateLimiter = createRateLimiter({ limit: 5, windowMs: 60_000 });
 /**
  * @openapi
  * /user/register:
@@ -48,7 +51,7 @@ const router = new Router({ prefix: '/user' });
  *       200:
  *         description: Returns a mysterious string.
  */
-router.post('/register', validate({ body: registerSchema }), verifyPin, User.register);
+router.post('/register', authRateLimiter, validate({ body: registerSchema }), verifyPin, User.register);
 /**
  * @openapi
  * /user/resetPassword:
@@ -83,7 +86,7 @@ router.post('/register', validate({ body: registerSchema }), verifyPin, User.reg
  *       200:
  *         description: Returns a mysterious string.
  */
-router.post('/resetPassword', validate({ body: resetPasswordSchema }), verifyPin, User.resetPassword);
+router.post('/resetPassword', authRateLimiter, validate({ body: resetPasswordSchema }), verifyPin, User.resetPassword);
 /**
  * @openapi
  * /user/login:
@@ -104,7 +107,7 @@ router.post('/resetPassword', validate({ body: resetPasswordSchema }), verifyPin
  *       200:
  *         description: 登录成功
  */
-router.post('/login', validate({ body: loginSchema }), User.login);
+router.post('/login', authRateLimiter, validate({ body: loginSchema }), User.login);
 /**
  * @openapi
  * /user/ldapLogin:
@@ -125,7 +128,7 @@ router.post('/login', validate({ body: loginSchema }), User.login);
  *       200:
  *         description: 登录成功
  */
-router.post('/ldapLogin', validate({ body: ldapLoginSchema }), User.ldapLogin);
+router.post('/ldapLogin', authRateLimiter, validate({ body: ldapLoginSchema }), User.ldapLogin);
 /**
  * @openapi
  * /user/borrow:
@@ -167,7 +170,7 @@ router.post('/borrow', auth.isLogin, validate({ body: borrowSchema }), User.borr
  *       200:
  *         description: 归还结果
  */
-router.post('/return', auth.isLogin, validate({ body: returnSchema }), User.return);
+router.post('/return', auth.isLogin, validate({ body: returnSchema }), User.returnBook);
 /**
  * @openapi
  * /user/getPin:
@@ -194,7 +197,7 @@ router.post('/return', auth.isLogin, validate({ body: returnSchema }), User.retu
  *       200:
  *         description: Returns a mysterious string.
  */
-router.post('/getPin', validate({ body: getPinSchema }), User.getPin);
+router.post('/getPin', pinRateLimiter, validate({ body: getPinSchema }), User.getPin);
 /**
  * @openapi
  * /user:

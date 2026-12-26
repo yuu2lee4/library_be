@@ -23,4 +23,6 @@ const AiMessageSchema = new Schema({
     toolResult: Schema.Types.Mixed
 }, { timestamps: true });
 
+AiMessageSchema.index({ conversationId: 1, createdAt: -1 });
+
 export default mongoose.model('AiMessage', AiMessageSchema);

@@ -1,15 +1,15 @@
-import * as Book from "../controllers/book.js";
-import Router from "@koa/router";
-import * as auth from "../middwares/auth.js";
-import { validate } from "../middwares/validate.js";
+import * as Book from '../controllers/book.js';
+import Router from '@koa/router';
+import * as auth from '../middlewares/auth.js';
+import { validate } from '../middlewares/validate.js';
 import {
-	bookIdParams,
-	bookIdsQuery,
-	bookListQuery,
-	bookSaveBody,
-	bookSearchQuery,
-	isbnParams
-} from "../validate/book.schema.js";
+    bookIdParams,
+    bookIdsQuery,
+    bookListQuery,
+    bookSaveBody,
+    bookSearchQuery,
+    isbnParams
+} from '../validate/book.schema.js';
 
 const router = new Router({ prefix: '/book' });
 
@@ -86,7 +86,7 @@ router.get('/search', validate({ query: bookSearchQuery }), Book.search);
  *     responses:
  *       200: { description: 借出书籍列表 }
  */
-router.get('/getBorrowedBooks', validate({ query: bookSearchQuery }), Book.getBorrowedBooks);
+router.get('/getBorrowedBooks', auth.isLogin, auth.isAdmin, validate({ query: bookSearchQuery }), Book.getBorrowedBooks);
 /**
  * @openapi
  * /book/export:
@@ -99,7 +99,7 @@ router.get('/getBorrowedBooks', validate({ query: bookSearchQuery }), Book.getBo
  *     responses:
  *       200: { description: 导出文件地址 }
  */
-router.get('/export', validate({ query: bookListQuery }), Book.export);
+router.get('/export', auth.isLogin, auth.isAdmin, validate({ query: bookListQuery }), Book.exportBorrowedBooks);
 /**
  * @openapi
  * /book/{id}:
@@ -153,5 +153,5 @@ router.delete('/:id', auth.isLogin, auth.isAdmin, validate({ params: bookIdParam
  *     responses:
  *       200: { description: 删除结果 }
  */
-router.delete('/', auth.isLogin, auth.isAdmin, validate({ query: bookIdsQuery }), Book.delete);
+router.delete('/', auth.isLogin, auth.isAdmin, validate({ query: bookIdsQuery }), Book.deleteMany);
 export default router;

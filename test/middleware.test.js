@@ -1,8 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { validate } from '../middwares/validate.js';
-import { verifyPin } from '../middwares/verifyPin.js';
-import { createRateLimiter } from '../middwares/rateLimit.js';
+import { validate } from '../middlewares/validate.js';
+import { verifyPin } from '../middlewares/verifyPin.js';
+import { createRateLimiter } from '../middlewares/rateLimit.js';
 import { loginSchema } from '../validate/user.schema.js';
 
 const contextFor = body => ({
@@ -134,5 +134,20 @@ describe('rate limit middleware', () => {
         assert.equal(context.status, 429);
         assert.equal(context.body.code, 429);
         assert.equal(context.headers['Retry-After'], '60');
+    });
+
+    it('isolates rate limit counters between separate limiter instances', async () => {
+        const limiterA = createRateLimiter({ limit: 1, windowMs: 60_000 });
+        const limiterB = createRateLimiter({ limit: 1, windowMs: 60_000 });
+        const contextA = { ip: '10.0.0.1', session: {}, set() {} };
+        const contextB = { ip: '10.0.0.1', session: {}, set() {} };
+        let calledB = false;
+
+        await limiterA(contextA, async () => {});
+        await limiterB(contextB, async () => {
+            calledB = true;
+        });
+
+        assert.equal(calledB, true);
     });
 });

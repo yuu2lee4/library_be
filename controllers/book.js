@@ -1,65 +1,104 @@
-import Book from "../models/book.js";
-import fs from "fs/promises";
-import xlsx from 'node-xlsx';
-import { format } from "date-fns";
-import path from "path";
-import config from "config";
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import config from 'config';
+import ExcelJS from 'exceljs';
+import { format } from 'date-fns';
+import Book from '../models/book.js';
 
-export const save = async (ctx) => {
-    const id = ctx.request.body._id;
+const EXPORT_FILE_PREFIX = '借书人列表-';
+const EXPORT_RETENTION_MS = 24 * 60 * 60 * 1000;
+const ISBN_FETCH_TIMEOUT_MS = 10_000;
+
+const escapeRegExp = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const cleanupOldExports = async uploadDir => {
+    try {
+        const files = await fs.readdir(uploadDir);
+        const cutoff = Date.now() - EXPORT_RETENTION_MS;
+        await Promise.all(files.map(async file => {
+            if (!file.startsWith(EXPORT_FILE_PREFIX) || !file.endsWith('.xlsx')) return;
+            const fullPath = path.join(uploadDir, file);
+            const stat = await fs.stat(fullPath).catch(() => null);
+            if (stat && stat.mtimeMs < cutoff) {
+                await fs.unlink(fullPath).catch(() => {});
+            }
+        }));
+    }
+    catch {
+        // Ignore cleanup errors so export still succeeds
+    }
+};
+
+export const save = async ctx => {
+    const payload = ctx.state.input?.body ?? ctx.request.body;
+    const { _id: id, ...fields } = payload;
+
     if (id) {
         const book = await Book.findById(id);
-        Object.assign(book, ctx.request.body);
+        if (!book) {
+            ctx.body = { code: 101, msg: '未查询到书籍!' };
+            return;
+        }
+        Object.assign(book, fields);
         await book.save();
         ctx.body = { code: 0, data: true };
+        return;
     }
-    else {
-        const isbn = ctx.request.body.isbn;
-        const book = await Book.findOne({ isbn: isbn }).exec();
-        if (book) {
-            ctx.body = { code: 100, msg: '该书籍已存在！' };
-        }
-        else {
-            const newBook = await Book.create(ctx.request.body);
-            if (newBook) {
-                ctx.body = { code: 0, data: true };
-            }
-        }
+
+    const existing = await Book.findOne({ isbn: fields.isbn }).lean().exec();
+    if (existing) {
+        ctx.body = { code: 100, msg: '该书籍已存在！' };
+        return;
     }
-};
-export const get = async (ctx) => {
-    const id = ctx.params.id;
-    const book = await Book.findOne({ _id: id }).exec();
-    if (book) {
-        ctx.body = { code: 0, data: book };
+
+    const newBook = await Book.create(fields);
+    if (newBook) {
+        ctx.body = { code: 0, data: true };
     }
 };
-export const list = async (ctx) => {
-    let book;
-    if (ctx.query.ids) {
-        const ids = ctx.query.ids.split(',');
-        book = await Book.find({ _id: { $in: ids } }).sort({
-            'meta.updateAt': -1,
-        }).exec();
+
+export const get = async ctx => {
+    const { id } = ctx.state.input?.params ?? ctx.params;
+    const book = await Book.findById(id).lean().exec();
+    if (!book) {
+        ctx.body = { code: 101, msg: '未查询到书籍!' };
+        return;
     }
-    else {
-        book = await Book.find().sort({
-            'meta.updateAt': -1,
-        }).exec();
-    }
-    if (book) {
-        ctx.body = { code: 0, data: book };
-    }
+    ctx.body = { code: 0, data: book };
 };
-export const search = async (ctx) => {
-    const pageSize = ctx.query.pageSize * 1 || 10;
-    const page = ctx.query.page * 1 || 1;
+
+export const list = async ctx => {
+    const query = ctx.state.input?.query ?? ctx.query;
+    const filter = query.ids
+        ? { _id: { $in: query.ids.split(',').filter(Boolean) } }
+        : {};
+    const books = await Book.find(filter)
+        .sort({ 'meta.updateAt': -1 })
+        .lean()
+        .exec();
+    ctx.body = { code: 0, data: books };
+};
+
+export const search = async ctx => {
+    const query = ctx.state.input?.query ?? ctx.query;
+    const pageSize = Number(query.pageSize) || 10;
+    const page = Number(query.page) || 1;
     const skipNum = (page - 1) * pageSize;
-    const searchBookPromise = Book.find({ title: new RegExp(ctx.query.title, 'i') }).limit(pageSize).skip(skipNum).sort({
-        'meta.updateAt': -1,
-    }).exec();
-    const countNumerPromise = Book.count({ title: new RegExp(ctx.query.title, 'i') });
-    const [books, total] = await Promise.all([searchBookPromise, countNumerPromise]);
+
+    const filter = query.title
+        ? { title: new RegExp(escapeRegExp(query.title), 'i') }
+        : {};
+
+    const [books, total] = await Promise.all([
+        Book.find(filter)
+            .limit(pageSize)
+            .skip(skipNum)
+            .sort({ 'meta.updateAt': -1 })
+            .lean()
+            .exec(),
+        Book.countDocuments(filter)
+    ]);
+
     if (books.length) {
         ctx.body = {
             code: 0,
@@ -75,15 +114,24 @@ export const search = async (ctx) => {
         ctx.body = { code: 101, msg: '未查询到书籍!' };
     }
 };
-export const getBorrowedBooks = async (ctx) => {
-    const pageSize = ctx.query.pageSize * 1 || 10;
-    const page = ctx.query.page * 1 || 1;
+
+export const getBorrowedBooks = async ctx => {
+    const query = ctx.state.input?.query ?? ctx.query;
+    const pageSize = Number(query.pageSize) || 10;
+    const page = Number(query.page) || 1;
     const skipNum = (page - 1) * pageSize;
-    const searchBookPromise = Book.find({ borrowers: { $not: { $size: 0 } } }).limit(pageSize).skip(skipNum).sort({
-        'meta.updateAt': -1,
-    }).exec();
-    const countNumerPromise = Book.count({ borrowers: { $not: { $size: 0 } } });
-    const [books, total] = await Promise.all([searchBookPromise, countNumerPromise]);
+    const filter = { borrowers: { $not: { $size: 0 } } };
+
+    const [books, total] = await Promise.all([
+        Book.find(filter)
+            .limit(pageSize)
+            .skip(skipNum)
+            .sort({ 'meta.updateAt': -1 })
+            .lean()
+            .exec(),
+        Book.countDocuments(filter)
+    ]);
+
     if (books.length) {
         ctx.body = {
             code: 0,
@@ -99,61 +147,64 @@ export const getBorrowedBooks = async (ctx) => {
         ctx.body = { code: 102, msg: '没有借出的书籍!' };
     }
 };
-const export$0 = async (ctx) => {
-    let books;
-    if (ctx.query.ids) {
-        const ids = ctx.query.ids.split(',');
-        books = await Book.find({ _id: { $in: ids } }).sort({
-            'meta.updateAt': -1,
-        }).exec();
-    }
-    else {
-        books = await Book.find({ borrowers: { $not: { $size: 0 } } }).sort({
-            'meta.updateAt': -1,
-        }).exec();
-    }
-    if (books) {
-        const exportData = [[
-                'id',
-                '书名',
-                'ISBN',
-                '作者',
-                '借书人',
-                '书籍编号',
-                '借出时间'
-            ]];
-        for (const book of books) {
-            for (const borrower of book.borrowers) {
-                exportData.push([
-                    book._id,
-                    book.title,
-                    book.isbn,
-                    book.author,
-                    borrower.name,
-                    borrower.identifier,
-                    borrower.date
-                ]);
-            }
+
+export const exportBorrowedBooks = async ctx => {
+    const query = ctx.state.input?.query ?? ctx.query;
+    const filter = query.ids
+        ? { _id: { $in: query.ids.split(',').filter(Boolean) } }
+        : { borrowers: { $not: { $size: 0 } } };
+
+    const books = await Book.find(filter)
+        .sort({ 'meta.updateAt': -1 })
+        .lean()
+        .exec();
+
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('借出列表');
+    sheet.addRow(['id', '书名', 'ISBN', '作者', '借书人', '书籍编号', '借出时间']);
+
+    for (const book of books) {
+        for (const borrower of book.borrowers || []) {
+            sheet.addRow([
+                book._id.toString(),
+                book.title,
+                book.isbn,
+                book.author,
+                borrower.name,
+                borrower.identifier,
+                borrower.date
+            ]);
         }
-        const buffer = xlsx.build([{ name: "借出列表", data: exportData }]);
-        const filename = `借书人列表-${format(new Date(), 'yyyy-MM-ddTHH-mm-ss')}.xlsx`;
-        await fs.writeFile(path.resolve('upload', filename), buffer);
-        const { url, port } = config.get('server');
-        ctx.body = { code: 0, data: `${url}:${port}/${filename}` };
     }
+
+    const uploadDir = path.resolve('upload');
+    await fs.mkdir(uploadDir, { recursive: true });
+    await cleanupOldExports(uploadDir);
+
+    const filename = `${EXPORT_FILE_PREFIX}${format(new Date(), 'yyyy-MM-ddTHH-mm-ss')}.xlsx`;
+    const buffer = await workbook.xlsx.writeBuffer();
+    await fs.writeFile(path.join(uploadDir, filename), Buffer.from(buffer));
+
+    const { url, port } = config.get('server');
+    ctx.body = { code: 0, data: `${url}:${port}/${filename}` };
 };
-export const deleteOne = async (ctx) => {
-    const id = ctx.params.id;
+
+export const deleteOne = async ctx => {
+    const { id } = ctx.state.input?.params ?? ctx.params;
     await Book.deleteOne({ _id: id }).exec();
     ctx.body = { code: 0, data: true };
 };
-const delete$0 = async (ctx) => {
-    const ids = ctx.query.ids.split(',');
-    await Book.deleteMany({ _id: { $in: ids } }).exec();
+
+export const deleteMany = async ctx => {
+    const { ids } = ctx.state.input?.query ?? ctx.query;
+    const idList = ids.split(',').filter(Boolean);
+    await Book.deleteMany({ _id: { $in: idList } }).exec();
     ctx.body = { code: 0, data: true };
 };
-export const getByISBN = async (ctx) => {
-    const isbn = ctx.params.isbn.replace(/[-\s]/g, '');
+
+export const getByISBN = async ctx => {
+    const rawIsbn = (ctx.state.input?.params ?? ctx.params).isbn;
+    const isbn = rawIsbn.replace(/[-\s]/g, '');
     if (!/^(?:\d{10}|\d{13})$/.test(isbn)) {
         ctx.body = { code: 103, msg: 'ISBN格式不正确' };
         return;
@@ -178,7 +229,10 @@ export const getByISBN = async (ctx) => {
             return;
         }
 
-        const searchRes = await fetch(`${openLibraryURL}/search.json?isbn=${encodeURIComponent(isbn)}`);
+        const searchRes = await fetch(
+            `${openLibraryURL}/search.json?isbn=${encodeURIComponent(isbn)}`,
+            { signal: AbortSignal.timeout(ISBN_FETCH_TIMEOUT_MS) }
+        );
         if (!searchRes.ok) {
             ctx.body = { code: 104, msg: 'Open Library服务异常' };
             return;
@@ -193,7 +247,10 @@ export const getByISBN = async (ctx) => {
 
         let summary = '';
         if (book.key) {
-            const detailRes = await fetch(`${openLibraryURL}${book.key}.json`);
+            const detailRes = await fetch(
+                `${openLibraryURL}${book.key}.json`,
+                { signal: AbortSignal.timeout(ISBN_FETCH_TIMEOUT_MS) }
+            );
             if (detailRes.ok) {
                 const detail = await detailRes.json();
                 summary = typeof detail.description === 'string'
@@ -220,5 +277,3 @@ export const getByISBN = async (ctx) => {
         ctx.body = { code: 104, msg: 'ISBN服务请求失败' };
     }
 };
-export { export$0 as export };
-export { delete$0 as delete };

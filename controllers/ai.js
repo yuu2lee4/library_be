@@ -15,28 +15,51 @@ const getConversation = async (ctx, id) => {
     return AiConversation.findOne({ _id: id, userId: getUserId(ctx), status: 'active' }).exec();
 };
 
-const getRecentMessages = conversationId => AiMessage.find({ conversationId })
-    .sort({ createdAt: -1 })
-    .limit(5)
-    .select('role content')
-    .lean()
-    .exec()
-    .then(messages => messages.reverse());
+const getRecentMessages = async conversationId => {
+    const messages = await AiMessage.find({ conversationId })
+        .sort({ createdAt: -1 })
+        .limit(5)
+        .select('role content')
+        .lean()
+        .exec();
+    return messages.toReversed();
+};
 
 const createConversationTitle = message => message.replace(/\s+/g, ' ').trim().slice(0, 24) || '新对话';
 
-const fillConversationTitle = async conversation => {
-    if (conversation.title !== '新对话') return conversation;
-    const firstMessage = await AiMessage.findOne({ conversationId: conversation._id, role: 'user' })
-        .sort({ createdAt: 1 })
-        .select('content')
-        .lean()
-        .exec();
-    if (!firstMessage) return conversation;
-    const title = createConversationTitle(firstMessage.content);
-    await AiConversation.updateOne({ _id: conversation._id }, { title });
-    conversation.title = title;
-    return conversation;
+const fillMissingTitles = async conversations => {
+    const untitled = conversations.filter(item => item.title === '新对话');
+    if (untitled.length === 0) return conversations;
+
+    const firstMessages = await AiMessage.aggregate([
+        { $match: { conversationId: { $in: untitled.map(item => item._id) }, role: 'user' } },
+        { $sort: { createdAt: 1 } },
+        { $group: { _id: '$conversationId', content: { $first: '$content' } } }
+    ]);
+
+    const titleById = new Map(
+        firstMessages.map(item => [item._id.toString(), createConversationTitle(item.content)])
+    );
+
+    const bulkOps = [];
+    for (const conversation of untitled) {
+        const title = titleById.get(conversation._id.toString());
+        if (title) {
+            conversation.title = title;
+            bulkOps.push({
+                updateOne: {
+                    filter: { _id: conversation._id },
+                    update: { $set: { title } }
+                }
+            });
+        }
+    }
+
+    if (bulkOps.length > 0) {
+        await AiConversation.bulkWrite(bulkOps);
+    }
+
+    return conversations;
 };
 
 export const history = async ctx => {
@@ -45,7 +68,7 @@ export const history = async ctx => {
         .limit(50)
         .lean()
         .exec();
-    ctx.body = { code: 0, data: await Promise.all(conversations.map(fillConversationTitle)) };
+    ctx.body = { code: 0, data: await fillMissingTitles(conversations) };
 };
 
 export const messages = async ctx => {
@@ -69,8 +92,10 @@ export const removeConversation = async ctx => {
         return;
     }
 
-    await AiMessage.deleteMany({ conversationId: conversation._id });
-    await AiConversation.deleteOne({ _id: conversation._id });
+    await Promise.all([
+        AiMessage.deleteMany({ conversationId: conversation._id }),
+        AiConversation.deleteOne({ _id: conversation._id })
+    ]);
     ctx.body = { code: 0, data: true };
 };
 
@@ -89,8 +114,18 @@ export const chat = async ctx => {
         conversation.title = createConversationTitle(message);
         await conversation.save();
     }
-    await AiMessage.create({ conversationId: conversation._id, role: 'user', content: normalizeMessage(message) });
+    await AiMessage.create({ conversationId: conversation._id, role: 'user', content: message });
+
     const stream = new PassThrough();
+    const abortController = new AbortController();
+    const onClose = () => {
+        abortController.abort();
+        if (!stream.destroyed) {
+            stream.end();
+        }
+    };
+    ctx.req.once('close', onClose);
+
     ctx.status = 200;
     ctx.type = 'text/event-stream';
     ctx.set({
@@ -115,7 +150,8 @@ export const chat = async ctx => {
                     createMyBorrowedBooksTool({ userId: getUserId(ctx) }),
                     createWebSearchTool()
                 ],
-                onEvent: send
+                onEvent: send,
+                signal: abortController.signal
             });
             const answer = await agent.run(message, recentMessages);
             await AiMessage.create({ conversationId: conversation._id, role: 'assistant', content: normalizeMessage(answer) });
@@ -123,10 +159,15 @@ export const chat = async ctx => {
             send('done', { conversationId: conversation._id });
         }
         catch (error) {
-            send('error', { message: error.message });
+            if (!abortController.signal.aborted) {
+                send('error', { message: error.message });
+            }
         }
         finally {
-            stream.end();
+            ctx.req.off('close', onClose);
+            if (!stream.destroyed) {
+                stream.end();
+            }
         }
     })();
 };

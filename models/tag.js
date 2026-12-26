@@ -1,40 +1,37 @@
-import mongoose from "mongoose";
+import mongoose from 'mongoose';
 
 const { Schema } = mongoose;
 
 const TagSchema = new Schema({
     name: {
         type: String,
-        require: true,
+        required: true,
         unique: true
     },
     tags_2nd: Array,
     meta: {
         createAt: {
             type: Date,
-            default: Date.now()
+            default: Date.now
         },
         updateAt: {
             type: Date,
-            default: Date.now()
+            default: Date.now
         }
     }
 });
-TagSchema.pre('save', function (next) {
+
+TagSchema.index({ 'meta.updateAt': -1 });
+
+TagSchema.pre('save', function () {
+    const now = Date.now();
     if (this.isNew) {
-        this.meta.createAt = this.meta.updateAt = Date.now();
+        this.meta.createAt = now;
+        this.meta.updateAt = now;
     }
     else {
-        this.meta.updateAt = Date.now();
+        this.meta.updateAt = now;
     }
-    next();
 });
-TagSchema.statics = {
-    fetch: function (cb) {
-        return this
-            .find({})
-            .sort('meta.updateAt')
-            .exec(cb);
-    }
-};
+
 export default mongoose.model('Tag', TagSchema);

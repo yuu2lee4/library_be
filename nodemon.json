@@ -1,7 +1,0 @@
-{
-    "ignore": [
-        ".git",
-        "upload",
-        "node_modules/**/node_modules"
-    ]
-}

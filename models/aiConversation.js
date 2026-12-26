@@ -24,4 +24,6 @@ const AiConversationSchema = new Schema({
     }
 }, { timestamps: true });
 
+AiConversationSchema.index({ userId: 1, lastMessageAt: -1 });
+
 export default mongoose.model('AiConversation', AiConversationSchema);
