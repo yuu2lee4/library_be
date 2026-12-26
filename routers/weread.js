@@ -10,20 +10,6 @@ import { wereadGatewayBody } from '../validate/weread.schema.js';
 const router = new Router({ prefix: '/weread' });
 const WEREAD_TIMEOUT_MS = 15_000;
 
-/**
- * @openapi
- * /weread/gateway:
- *   post:
- *     summary: 转发微信读书 Agent Gateway 请求
- *     tags: [微信读书模块]
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema: { type: object, additionalProperties: true }
- *     responses:
- *       200: { description: 微信读书网关响应 }
- */
 router.post(
     '/gateway',
     validate({ body: wereadGatewayBody }),

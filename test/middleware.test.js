@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { validate } from '../middlewares/validate.js';
 import { verifyPin } from '../middlewares/verifyPin.js';
 import { createRateLimiter } from '../middlewares/rateLimit.js';
+import { createSessionMiddleware } from '../middlewares/session.js';
 import { loginSchema } from '../validate/user.schema.js';
 
 const contextFor = body => ({
@@ -11,6 +12,35 @@ const contextFor = body => ({
     params: {},
     state: {}
 });
+
+const createMemoryStore = () => {
+    const records = new Map();
+    return {
+        records,
+        async get(sid) {
+            return records.get(sid)?.data ?? null;
+        },
+        async set(sid, data, maxAge) {
+            records.set(sid, { data, maxAge });
+        },
+        async destroy(sid) {
+            records.delete(sid);
+        }
+    };
+};
+
+const createCookieJar = () => {
+    const jar = new Map();
+    return {
+        jar,
+        get(name) {
+            return jar.get(name)?.value;
+        },
+        set(name, value, options) {
+            jar.set(name, { value, options });
+        }
+    };
+};
 
 describe('validate middleware', () => {
     it('stores parsed data and calls next for valid input', async () => {
@@ -149,5 +179,38 @@ describe('rate limit middleware', () => {
         });
 
         assert.equal(calledB, true);
+    });
+});
+
+describe('session middleware', () => {
+    it('persists new session data, reloads it on subsequent requests, and destroys on logout', async () => {
+        const store = createMemoryStore();
+        const cookies = createCookieJar();
+        const middleware = createSessionMiddleware({
+            store,
+            cookie: ctx => ({ maxAge: ctx.session.pin ? 120_000 : 86_400_000 })
+        });
+
+        const loginCtx = { cookies };
+        await middleware(loginCtx, async () => {
+            loginCtx.session.user = { _id: 'u1', name: 'a@b.com' };
+        });
+
+        const sid = cookies.get('koa:sess');
+        assert.ok(sid);
+        assert.equal(store.records.get(sid).maxAge, 86_400_000);
+
+        const profileCtx = { cookies };
+        await middleware(profileCtx, async () => {
+            assert.deepEqual(profileCtx.session.user, { _id: 'u1', name: 'a@b.com' });
+        });
+
+        const logoutCtx = { cookies };
+        await middleware(logoutCtx, async () => {
+            delete logoutCtx.session.user;
+        });
+
+        assert.equal(store.records.has(sid), false);
+        assert.equal(cookies.jar.get('koa:sess').options.maxAge, 0);
     });
 });

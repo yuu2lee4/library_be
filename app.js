@@ -4,10 +4,8 @@ import Koa from 'koa';
 import bodyParser from '@koa/bodyparser';
 import mongoose from 'mongoose';
 import serve from 'koa-static';
-import session from 'koa-session-minimal';
-import MongoStore from '@naviocean/koa-generic-session-mongo';
-import { koaSwagger } from 'koa2-swagger-ui';
 import config from 'config';
+import { createSessionMiddleware } from './middlewares/session.js';
 import router from './routers/index.js';
 import swagger from './routers/swagger.js';
 
@@ -43,26 +41,16 @@ export const createApp = ({ enableSessionStore = true } = {}) => {
 
     app.use(errorHandler)
         .use(swagger.routes(), swagger.allowedMethods())
-        .use(koaSwagger({
-            routePrefix: '/swagger',
-            swaggerOptions: {
-                url: '/swagger/swagger.json'
-            }
-        }))
         .use(bodyParser())
         .use(serve(path.join(dirname, 'upload')))
         .use(serve(path.join(dirname, 'library_fe', 'dist')));
 
     if (enableSessionStore) {
-        const databaseConfig = config.get('mongo');
-        app.use(session({
+        app.use(createSessionMiddleware({
             cookie: ctx => ({
                 maxAge: ctx.session.pin ? 2 * 60 * 1000 : 24 * 60 * 60 * 1000,
                 httpOnly: true,
                 sameSite: 'lax'
-            }),
-            store: new MongoStore({
-                url: databaseConfig.url
             })
         }));
     }

@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import config from 'config';
-import ExcelJS from 'exceljs';
+import writeXlsxFile from 'write-excel-file/node';
 import { format } from 'date-fns';
 import Book from '../models/book.js';
 
@@ -159,31 +159,41 @@ export const exportBorrowedBooks = async ctx => {
         .lean()
         .exec();
 
-    const workbook = new ExcelJS.Workbook();
-    const sheet = workbook.addWorksheet('借出列表');
-    sheet.addRow(['id', '书名', 'ISBN', '作者', '借书人', '书籍编号', '借出时间']);
-
+    const rows = [];
     for (const book of books) {
         for (const borrower of book.borrowers || []) {
-            sheet.addRow([
-                book._id.toString(),
-                book.title,
-                book.isbn,
-                book.author,
-                borrower.name,
-                borrower.identifier,
-                borrower.date
-            ]);
+            rows.push({
+                id: book._id.toString(),
+                title: book.title || '',
+                isbn: book.isbn || '',
+                author: book.author || '',
+                borrowerName: borrower.name || '',
+                identifier: borrower.identifier || '',
+                date: borrower.date ? new Date(borrower.date) : null
+            });
         }
     }
+
+    const schema = [
+        { column: 'id', type: String, value: row => row.id, width: 26 },
+        { column: '书名', type: String, value: row => row.title, width: 24 },
+        { column: 'ISBN', type: String, value: row => row.isbn, width: 18 },
+        { column: '作者', type: String, value: row => row.author, width: 18 },
+        { column: '借书人', type: String, value: row => row.borrowerName, width: 24 },
+        { column: '书籍编号', type: String, value: row => row.identifier, width: 16 },
+        { column: '借出时间', type: Date, format: 'yyyy-mm-dd hh:mm:ss', value: row => row.date, width: 22 }
+    ];
 
     const uploadDir = path.resolve('upload');
     await fs.mkdir(uploadDir, { recursive: true });
     await cleanupOldExports(uploadDir);
 
     const filename = `${EXPORT_FILE_PREFIX}${format(new Date(), 'yyyy-MM-ddTHH-mm-ss')}.xlsx`;
-    const buffer = await workbook.xlsx.writeBuffer();
-    await fs.writeFile(path.join(uploadDir, filename), Buffer.from(buffer));
+    await writeXlsxFile(rows, {
+        schema,
+        sheet: '借出列表',
+        filePath: path.join(uploadDir, filename)
+    });
 
     const { url, port } = config.get('server');
     ctx.body = { code: 0, data: `${url}:${port}/${filename}` };
