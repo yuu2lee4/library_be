@@ -1,6 +1,6 @@
 import config from 'config';
 
-export const createWebSearchTool = () => ({
+export const createWebSearchTool = (overrideConfig = null) => ({
     name: 'web_search',
     description: '搜索网络上的公开书籍资料，并返回结果标题、摘要和链接。',
     input: {
@@ -12,8 +12,8 @@ export const createWebSearchTool = () => ({
         additionalProperties: false
     },
     async execute({ query }) {
-        const searchConfig = config.get('ai.webSearch');
-        const apiKey = process.env.BOCHA_API_KEY || searchConfig.apiKey;
+        const searchConfig = overrideConfig || config.get('ai.webSearch');
+        const apiKey = searchConfig.apiKey || process.env.BOCHA_API_KEY;
         if (!searchConfig.enabled || !apiKey) {
             throw new Error('Web Search 尚未配置');
         }

@@ -17,10 +17,12 @@ const toToolSchema = tool => ({
 });
 
 export class Agent {
-    constructor({ llm, tools = [], maxSteps = 6, onEvent = () => {}, signal } = {}) {
+    constructor({ llm, tools = [], maxSteps = 6, systemPrompt, onEvent = () => {}, onToolExecuted, signal } = {}) {
         this.llm = llm;
         this.maxSteps = maxSteps;
+        this.systemPrompt = systemPrompt || SYSTEM_PROMPT;
         this.onEvent = onEvent;
+        this.onToolExecuted = onToolExecuted;
         this.signal = signal;
         this.registry = new ToolRegistry();
         tools.forEach(tool => this.registry.register(tool));
@@ -28,7 +30,7 @@ export class Agent {
 
     async run(message, history = []) {
         const messages = [
-            { role: 'system', content: SYSTEM_PROMPT },
+            { role: 'system', content: this.systemPrompt },
             ...history.map(item => ({
                 role: item.role,
                 content: item.content
@@ -77,6 +79,7 @@ export class Agent {
                 this.onEvent('tool_call', { tool: toolName, args });
                 const result = await tool.execute(args);
                 this.onEvent('tool_result', { tool: toolName, result });
+                await this.onToolExecuted?.({ toolName, toolArgs: args, toolResult: result });
                 messages.push({
                     role: 'tool',
                     tool_call_id: toolCall.id,

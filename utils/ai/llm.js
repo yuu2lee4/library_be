@@ -13,8 +13,8 @@ export class LLM {
         this.client = new OpenAI({
             apiKey: this.apiKey,
             baseURL: options.baseURL || aiConfig.baseURL,
-            timeout: aiConfig.timeoutMs || 30000,
-            maxRetries: aiConfig.maxRetries ?? 2
+            timeout: options.timeoutMs ?? aiConfig.timeoutMs ?? 30000,
+            maxRetries: options.maxRetries ?? aiConfig.maxRetries ?? 2
         });
     }
 
