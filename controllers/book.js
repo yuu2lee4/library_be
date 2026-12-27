@@ -159,41 +159,44 @@ export const exportBorrowedBooks = async ctx => {
         .lean()
         .exec();
 
-    const rows = [];
-    for (const book of books) {
-        for (const borrower of book.borrowers || []) {
-            rows.push({
-                id: book._id.toString(),
-                title: book.title || '',
-                isbn: book.isbn || '',
-                author: book.author || '',
-                borrowerName: borrower.name || '',
-                identifier: borrower.identifier || '',
-                date: borrower.date ? new Date(borrower.date) : null
-            });
-        }
-    }
+    const headers = ['id', '书名', 'ISBN', '作者', '借书人', '书籍编号', '借出时间'];
+    const data = [
+        headers.map(value => ({ value, fontWeight: 'bold' })),
+        ...books.flatMap(book =>
+            (book.borrowers || []).map(borrower => [
+                { type: String, value: book._id.toString() },
+                { type: String, value: book.title || '' },
+                { type: String, value: book.isbn || '' },
+                { type: String, value: book.author || '' },
+                { type: String, value: borrower.name || '' },
+                { type: String, value: borrower.identifier || '' },
+                {
+                    type: String,
+                    value: borrower.date ? format(new Date(borrower.date), 'yyyy-MM-dd HH:mm:ss') : ''
+                }
+            ])
+        )
+    ];
 
-    const schema = [
-        { column: 'id', type: String, value: row => row.id, width: 26 },
-        { column: '书名', type: String, value: row => row.title, width: 24 },
-        { column: 'ISBN', type: String, value: row => row.isbn, width: 18 },
-        { column: '作者', type: String, value: row => row.author, width: 18 },
-        { column: '借书人', type: String, value: row => row.borrowerName, width: 24 },
-        { column: '书籍编号', type: String, value: row => row.identifier, width: 16 },
-        { column: '借出时间', type: Date, format: 'yyyy-mm-dd hh:mm:ss', value: row => row.date, width: 22 }
+    const columns = [
+        { width: 26 },
+        { width: 24 },
+        { width: 18 },
+        { width: 18 },
+        { width: 24 },
+        { width: 16 },
+        { width: 22 }
     ];
 
     const uploadDir = path.resolve('upload');
     await fs.mkdir(uploadDir, { recursive: true });
     await cleanupOldExports(uploadDir);
 
-    const filename = `${EXPORT_FILE_PREFIX}${format(new Date(), 'yyyy-MM-ddTHH-mm-ss')}.xlsx`;
-    await writeXlsxFile(rows, {
-        schema,
-        sheet: '借出列表',
-        filePath: path.join(uploadDir, filename)
-    });
+    const filename = `${EXPORT_FILE_PREFIX}${format(new Date(), "yyyy-MM-dd'T'HH-mm-ss")}.xlsx`;
+    await writeXlsxFile(data, {
+        columns,
+        name: '借出列表'
+    }).toFile(path.join(uploadDir, filename));
 
     const { url, port } = config.get('server');
     ctx.body = { code: 0, data: `${url}:${port}/${filename}` };

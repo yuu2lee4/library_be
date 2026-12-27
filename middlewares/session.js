@@ -41,7 +41,7 @@ export const createSessionMiddleware = ({
         }
     }
 
-    ctx.session = initialData ? structuredClone(initialData) : {};
+    ctx.session = initialData ? JSON.parse(JSON.stringify(initialData)) : {};
     const beforeSnapshot = serialize(ctx.session);
 
     await next();
